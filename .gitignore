@@ -1,3 +1,5 @@
 .github
 .planning
 AGENTS.md
+node_modules
+dist
