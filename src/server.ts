@@ -10,7 +10,7 @@ export function buildServer(pool = createPool()) {
   return app;
 }
 
-if (require.main === module) {
+if (process.argv[1]?.endsWith("server.js")) {
   const app = buildServer();
   app.listen({ port: Number(process.env.PORT ?? 3000), host: process.env.HOST ?? "127.0.0.1" }).catch((error) => {
     app.log.error(error);
