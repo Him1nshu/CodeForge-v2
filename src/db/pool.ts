@@ -3,7 +3,7 @@ import type { Pool as PgPool, PoolClient } from "pg";
 
 const { Pool } = pg;
 
-export function createPool(connectionString = process.env.DATABASE_URL ?? "postgres://codeforge:codeforge@localhost:5432/codeforge"): PgPool {
+export function createPool(connectionString = process.env.DATABASE_URL ?? "postgres://localhost:5432/codeforge"): PgPool {
   return new Pool({ connectionString, max: Number(process.env.DB_POOL_MAX ?? 10) });
 }
 
