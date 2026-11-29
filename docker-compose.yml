@@ -6,7 +6,7 @@ services:
       POSTGRES_PASSWORD: codeforge
       POSTGRES_DB: codeforge
     ports:
-      - "5432:5432"
+      - "55432:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U codeforge -d codeforge"]
       interval: 5s
