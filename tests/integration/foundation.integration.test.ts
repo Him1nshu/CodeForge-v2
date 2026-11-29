@@ -34,6 +34,8 @@ test("PostgreSQL persists analysis runs through POST and GET", async (t) => {
 
   const app = buildServer(pool);
   let createdRun: any;
+  let failedRunId: string;
+  let skippedRunId: string;
   const additionalRunIds: string[] = [];
   const input = {
     repository: { provider: "github", owner: "integration-test", name: `persistence-${Date.now()}` },
@@ -94,6 +96,7 @@ test("PostgreSQL persists analysis runs through POST and GET", async (t) => {
     });
     assert.equal(failedResponse.statusCode, 201);
     const failedRun = failedResponse.json();
+    failedRunId = failedRun.id;
     additionalRunIds.push(failedRun.id);
 
     const skippedResponse = await app.inject({
@@ -108,6 +111,7 @@ test("PostgreSQL persists analysis runs through POST and GET", async (t) => {
     });
     assert.equal(skippedResponse.statusCode, 201);
     const skippedRun = skippedResponse.json();
+    skippedRunId = skippedRun.id;
     additionalRunIds.push(skippedRun.id);
 
     const contractV2 = await app.inject({
@@ -192,6 +196,7 @@ test("PostgreSQL persists analysis runs through POST and GET", async (t) => {
   }
 
   const freshPool = createPool();
+  const freshApp = buildServer(freshPool);
   try {
     const freshRead = await new PostgresAnalysisRepository(freshPool).getById(createdRun.id);
     assert.ok(freshRead);
@@ -211,7 +216,35 @@ test("PostgreSQL persists analysis runs through POST and GET", async (t) => {
     assert.equal(additionalReads[3]!.collectorVersion, "integration-collector-v2");
     assert.deepEqual(additionalReads[4]!.normalizedMetrics, additionalReads[5]!.normalizedMetrics);
     assert.deepEqual(additionalReads[4]!.dependencyChanges, additionalReads[5]!.dependencyChanges);
+
+    for (const [runId, shaValue, read] of [
+      [failedRunId, failedSha, failedRead],
+      [skippedRunId, skippedSha, skippedRead]
+    ] as const) {
+      const expectedPublicRecord = JSON.parse(JSON.stringify(read));
+      const byId = await freshApp.inject({ method: "GET", url: `/v1/analysis-runs/${runId}` });
+      assert.equal(byId.statusCode, 200);
+      assert.deepEqual(byId.json(), expectedPublicRecord);
+
+      const history = await freshApp.inject({
+        method: "GET",
+        url: `/v1/repositories/${createdRun.repositoryId}/commits/${shaValue}/analysis-runs`
+      });
+      assert.equal(history.statusCode, 200);
+      const historyRuns = history.json();
+      assert.equal(historyRuns.length, 1);
+      assert.deepEqual(historyRuns[0], expectedPublicRecord);
+      assert.equal(historyRuns[0].status, read.status);
+      assert.equal(historyRuns[0].reason, read.reason);
+      assert.deepEqual(historyRuns[0].rawArtifacts, read.rawArtifacts);
+      assert.deepEqual(historyRuns[0].repository, input.repository);
+      assert.deepEqual(historyRuns[0].commit, { sha: shaValue, branch: "main" });
+      assert.deepEqual(historyRuns[0].toolInputs, input.toolInputs);
+      assert.deepEqual(historyRuns[0].scoringInputs, input.scoringInputs);
+      assert.equal(historyRuns[0].contractVersion, input.contractVersion);
+      assert.equal(historyRuns[0].collectorVersion, input.collectorVersion);
+    }
   } finally {
-    await freshPool.end();
+    await freshApp.close();
   }
 });
